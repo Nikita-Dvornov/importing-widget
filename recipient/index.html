@@ -1,0 +1,115 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Saved recipients</title>
+<script src="https://js.jotform.com/JotFormCustomWidget.min.js"></script>
+<style>
+  :root { --line:#e1e4e8; --muted:#6b7280; --accent:#0a4b78; --bad:#b3261e; }
+  body { font:14px/1.5 "Philosopher",-apple-system,Segoe UI,Roboto,sans-serif; margin:0; color:#1f2328; }
+  .opt { display:flex; gap:10px; align-items:flex-start; border:1px solid var(--line); border-radius:8px;
+         padding:10px 12px; margin-bottom:8px; cursor:pointer; }
+  .opt:hover { background:#f6f8fa; }
+  .opt.on { border-color:var(--accent); background:#eef4f9; }
+  .opt input { margin-top:3px; accent-color:var(--accent); }
+  .name { font-weight:600; }
+  .sub { color:var(--muted); font-size:12.5px; }
+  .note { color:var(--muted); font-size:12.5px; margin:4px 0 10px; }
+  .warn { background:#fff6e5; border:1px solid #f0c36d; border-radius:8px; padding:10px 12px; font-size:13px; }
+</style>
+</head>
+<body>
+<div id="root"><div class="note">Loading saved recipients…</div></div>
+<script>
+(function () {
+  // Recipient fields of the Pre-Shipment form (section 2.0), same qids on the live form and its clone.
+  var Q = { company:"14", address:"15", type:"72", customerNo:"73", contact:"74", email:"75", phone:"108" };
+  var root = document.getElementById("root");
+  var list = [], chosen = -1, stored = "";
+
+  function fit(){ try{ JFCustomWidget.requestFrameResize({height: document.body.scrollHeight + 20}); }catch(e){} }
+  function esc(s){ return String(s == null ? "" : s).replace(/[&<>"]/g, function(c){ return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]; }); }
+  function clean(s){ return String(s == null ? "" : s).replace(/\|/g, "/").replace(/;;/g, ";").trim(); }
+  function addrText(a){ a = a || {}; return [a.addr_line1, a.addr_line2, [a.postal, a.city].filter(Boolean).join(" "), a.state, a.country]
+                          .map(clean).filter(Boolean).join(", "); }
+
+  // Stored value: one record, "R|company|type|address text", for GI's view of what was chosen.
+  function encode(r){ return r ? ["R", clean(r.company), clean(r.type), addrText(r.address)].join("|") : ""; }
+
+  function fill(r) {
+    var a = r.address || {}, c = r.contact || {};
+    var fields = [
+      { id: Q.company, value: r.company || "" },
+      { id: Q.type, value: r.type || "" },
+      { id: Q.customerNo, value: r.customer_no || "" },
+      { id: Q.email, value: r.email || "" },
+      { id: Q.phone, value: typeof r.phone === "object" ? (r.phone.full || "") : (r.phone || "") },
+      // composite fields: Jotform takes the sub-field input ids
+      { id: "first_" + Q.contact, value: c.first || "" }, { id: "last_" + Q.contact, value: c.last || "" },
+      { id: "input_" + Q.address + "_addr_line1", value: a.addr_line1 || "" },
+      { id: "input_" + Q.address + "_addr_line2", value: a.addr_line2 || "" },
+      { id: "input_" + Q.address + "_city", value: a.city || "" },
+      { id: "input_" + Q.address + "_state", value: a.state || "" },
+      { id: "input_" + Q.address + "_postal", value: a.postal || "" },
+      { id: "input_" + Q.address + "_country", value: a.country || "" }
+    ];
+    try { JFCustomWidget.setFieldsValueById(fields); } catch (e) {}
+  }
+
+  function render() {
+    if (!list.length) {
+      root.innerHTML = '<div class="note">No saved recipients yet. Fill in the recipient below; it will be offered next time.</div>';
+      fit(); return;
+    }
+    var h = '<div class="note">Pick a recipient you used before to fill in section 2.0, or choose “New recipient” and type it below.</div>';
+    list.forEach(function (r, i) {
+      h += '<label class="opt' + (i === chosen ? ' on' : '') + '"><input type="radio" name="r" value="' + i + '"' + (i === chosen ? ' checked' : '') + '>' +
+           '<div><div class="name">' + esc(r.company) + '</div><div class="sub">' + esc(r.type) + (r.type ? ' · ' : '') + esc(addrText(r.address)) + '</div></div></label>';
+    });
+    h += '<label class="opt' + (chosen === -2 ? ' on' : '') + '"><input type="radio" name="r" value="-2"' + (chosen === -2 ? ' checked' : '') +
+         '><div><div class="name">New recipient</div><div class="sub">Type the recipient in the fields below.</div></div></label>';
+    root.innerHTML = h;
+    Array.prototype.forEach.call(root.querySelectorAll("input[name=r]"), function (el) {
+      el.addEventListener("change", function () {
+        chosen = parseInt(el.value, 10);
+        if (chosen >= 0) { fill(list[chosen]); stored = encode(list[chosen]); } else { stored = ""; }
+        try { JFCustomWidget.sendData({ value: stored }); } catch (e) {}
+        render();
+      });
+    });
+    fit();
+  }
+
+  function parsePrefill(v) {
+    if (!v || typeof v !== "string") return null;
+    try { var o = JSON.parse(v); return (o && o.code) ? o : null; } catch (e) { return null; }
+  }
+
+  JFCustomWidget.subscribe("ready", function (data) {
+    var v = data && data.value;
+    // Reopened submission (GI review or client edit): show what was chosen, do not call the lookup.
+    if (typeof v === "string" && v.indexOf("R|") === 0) {
+      stored = v; var p = v.split("|");
+      root.innerHTML = '<div class="note">Recipient chosen from saved recipients:</div><div class="opt on"><div><div class="name">' +
+                       esc(p[1]) + '</div><div class="sub">' + esc(p[2]) + (p[2] ? ' · ' : '') + esc(p[3]) + '</div></div></div>';
+      fit(); return;
+    }
+    var pre = parsePrefill(v);
+    var api = "";
+    try { api = JFCustomWidget.getWidgetSetting("lookupUrl") || ""; } catch (e) {}
+    api = api || (pre && pre.api) || "";
+    if (!pre || !pre.cid || !api) { list = []; render(); return; }
+    var url = api + (api.indexOf("?") < 0 ? "?" : "&") + "cid=" + encodeURIComponent(pre.cid) + "&code=" + encodeURIComponent(pre.code);
+    fetch(url, { method: "GET" }).then(function (r) { return r.json(); })
+      .then(function (j) { list = (j && j.recipients) || []; render(); })
+      .catch(function () { root.innerHTML = '<div class="warn">Saved recipients could not be loaded. Please fill in the recipient below.</div>'; fit(); });
+  });
+
+  JFCustomWidget.subscribe("submit", function () {
+    JFCustomWidget.sendSubmit({ valid: true, value: stored });
+  });
+})();
+</script>
+</body>
+</html>
