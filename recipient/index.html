@@ -45,14 +45,10 @@
       { id: Q.customerNo, value: r.customer_no || "" },
       { id: Q.email, value: r.email || "" },
       { id: Q.phone, value: typeof r.phone === "object" ? (r.phone.full || "") : (r.phone || "") },
-      // composite fields: Jotform takes the sub-field input ids
-      { id: "first_" + Q.contact, value: c.first || "" }, { id: "last_" + Q.contact, value: c.last || "" },
-      { id: "input_" + Q.address + "_addr_line1", value: a.addr_line1 || "" },
-      { id: "input_" + Q.address + "_addr_line2", value: a.addr_line2 || "" },
-      { id: "input_" + Q.address + "_city", value: a.city || "" },
-      { id: "input_" + Q.address + "_state", value: a.state || "" },
-      { id: "input_" + Q.address + "_postal", value: a.postal || "" },
-      { id: "input_" + Q.address + "_country", value: a.country || "" }
+      // combined fields take one entry with their parts in "items" (Jotform's form script, checked 2026-12-04)
+      { id: Q.contact, value: [c.first, c.last].filter(Boolean).join(" "), items: { first: c.first || "", last: c.last || "" } },
+      { id: Q.address, value: addrText(a), items: { addr_line1: a.addr_line1 || "", addr_line2: a.addr_line2 || "",
+        city: a.city || "", state: a.state || "", postal: a.postal || "", country: a.country || "" } }
     ];
     try { JFCustomWidget.setFieldsValueById(fields); } catch (e) {}
   }
