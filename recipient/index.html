@@ -24,7 +24,7 @@
 <script>
 (function () {
   // Recipient fields of the Pre-Shipment form (section 2.0), same qids on the live form and its clone.
-  var Q = { company:"14", address:"15", type:"72", customerNo:"73", contact:"74", email:"75", phone:"108" };
+  var Q = { company:"14", address:"15", type:"72", customerNo:"73", po:"79", contact:"74", email:"75", phone:"108" };
   var root = document.getElementById("root");
   var list = [], chosen = -1, stored = "";
 
@@ -40,12 +40,24 @@
   function encode(r){ return "Saved recipient: " + clean(r.company); }
   function store(v){ stored = v; try { JFCustomWidget.sendData({ value: v }); } catch (e) {} }
 
+  // One entry per recipient: earlier shipments that differ only in the PO number count once (newest first, so the latest PO).
+  function unique(all) {
+    var seen = {};
+    return all.filter(function (r) {
+      var k = JSON.stringify([r.company, r.type, r.customer_no, r.address, r.contact, r.email, r.phone]);
+      return seen[k] ? false : (seen[k] = true);
+    }).slice(0, 10);
+  }
+
+  // Fills section 2.0; fill({}) empties it. By field ID, never clearFields(): that works by label and "Company Name" is
+  // also the client's own field.
   function fill(r) {
     var a = r.address || {}, c = r.contact || {};
     var fields = [
       { id: Q.company, value: r.company || "" },
       { id: Q.type, value: r.type || "" },
       { id: Q.customerNo, value: r.customer_no || "" },
+      { id: Q.po, value: r.po || "" },
       { id: Q.email, value: r.email || "" },
       { id: Q.phone, value: typeof r.phone === "object" ? (r.phone.full || "") : (r.phone || "") },
       // combined fields take one entry with their parts in "items" (Jotform's form script, checked 2026-12-04)
@@ -61,7 +73,7 @@
       root.innerHTML = '<div class="note">No saved recipients yet. Fill in the recipient below; it will be offered next time.</div>';
       fit(); return;
     }
-    var h = '<div class="note">Pick a recipient you used before to fill in section 2.0, or choose “New recipient” and type it below.</div>';
+    var h = '<div class="note">Pick a recipient you used before to fill in section 2.0, or choose “New recipient” and type it below. The PO number is the last one used: please check it.</div>';
     list.forEach(function (r, i) {
       h += '<label class="opt' + (i === chosen ? ' on' : '') + '"><input type="radio" name="r" value="' + i + '"' + (i === chosen ? ' checked' : '') + '>' +
            '<div><div class="name">' + esc(r.company) + '</div><div class="sub">' + esc(r.type) + (r.type ? ' · ' : '') + esc(addrText(r.address)) + '</div></div></label>';
@@ -71,8 +83,10 @@
     root.innerHTML = h;
     Array.prototype.forEach.call(root.querySelectorAll("input[name=r]"), function (el) {
       el.addEventListener("change", function () {
+        var before = chosen;
         chosen = parseInt(el.value, 10);
-        if (chosen >= 0) { fill(list[chosen]); store(encode(list[chosen])); } else { store(NEW); }
+        if (chosen >= 0) { fill(list[chosen]); store(encode(list[chosen])); }
+        else { if (before >= 0) fill({}); store(NEW); }   // keep what the client already typed when nothing was picked before
         render();
       });
     });
@@ -100,7 +114,7 @@
     if (!pre || !pre.cid || !api) { root.innerHTML = '<div class="note">Please fill in the recipient below.</div>'; fit(); return; }   // link without a code
     var url = api + (api.indexOf("?") < 0 ? "?" : "&") + "cid=" + encodeURIComponent(pre.cid) + "&code=" + encodeURIComponent(pre.code);
     fetch(url, { method: "GET" }).then(function (r) { return r.json(); })
-      .then(function (j) { list = (j && j.recipients) || []; render(); })
+      .then(function (j) { list = unique((j && j.recipients) || []); render(); })
       .catch(function () { root.innerHTML = '<div class="warn">Saved recipients could not be loaded. Please fill in the recipient below.</div>'; fit(); });
   });
 
