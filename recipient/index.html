@@ -97,7 +97,7 @@
     var api = "";
     try { api = JFCustomWidget.getWidgetSetting("lookupUrl") || ""; } catch (e) {}
     api = api || (pre && pre.api) || "";
-    if (!pre || !pre.cid || !api) { list = []; render(); return; }
+    if (!pre || !pre.cid || !api) { root.innerHTML = '<div class="note">Please fill in the recipient below.</div>'; fit(); return; }   // link without a code
     var url = api + (api.indexOf("?") < 0 ? "?" : "&") + "cid=" + encodeURIComponent(pre.cid) + "&code=" + encodeURIComponent(pre.code);
     fetch(url, { method: "GET" }).then(function (r) { return r.json(); })
       .then(function (j) { list = (j && j.recipients) || []; render(); })
