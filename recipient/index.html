@@ -34,8 +34,11 @@
   function addrText(a){ a = a || {}; return [a.addr_line1, a.addr_line2, [a.postal, a.city].filter(Boolean).join(" "), a.state, a.country]
                           .map(clean).filter(Boolean).join(", "); }
 
-  // Stored value: one record, "R|company|type|address text", for GI's view of what was chosen.
-  function encode(r){ return r ? ["R", clean(r.company), clean(r.type), addrText(r.address)].join("|") : ""; }
+  // Stored value: short plain text ("Saved recipient: ..." or "New recipient"), because it also appears in the signed
+  // PDF. It replaces the link's data (client ID and access code) as soon as the widget loads, so that is never saved.
+  var NEW = "New recipient";
+  function encode(r){ return "Saved recipient: " + clean(r.company); }
+  function store(v){ stored = v; try { JFCustomWidget.sendData({ value: v }); } catch (e) {} }
 
   function fill(r) {
     var a = r.address || {}, c = r.contact || {};
@@ -69,8 +72,7 @@
     Array.prototype.forEach.call(root.querySelectorAll("input[name=r]"), function (el) {
       el.addEventListener("change", function () {
         chosen = parseInt(el.value, 10);
-        if (chosen >= 0) { fill(list[chosen]); stored = encode(list[chosen]); } else { stored = ""; }
-        try { JFCustomWidget.sendData({ value: stored }); } catch (e) {}
+        if (chosen >= 0) { fill(list[chosen]); store(encode(list[chosen])); } else { store(NEW); }
         render();
       });
     });
@@ -84,14 +86,14 @@
 
   JFCustomWidget.subscribe("ready", function (data) {
     var v = data && data.value;
-    // Reopened submission (GI review or client edit): show what was chosen, do not call the lookup.
-    if (typeof v === "string" && v.indexOf("R|") === 0) {
-      stored = v; var p = v.split("|");
-      root.innerHTML = '<div class="note">Recipient chosen from saved recipients:</div><div class="opt on"><div><div class="name">' +
-                       esc(p[1]) + '</div><div class="sub">' + esc(p[2]) + (p[2] ? ' · ' : '') + esc(p[3]) + '</div></div></div>';
+    var pre = parsePrefill(v);
+    // Reopened submission (GI review or client edit): show what was stored, do not call the lookup.
+    if (data && data.isEditMode || (v && !pre)) {
+      store(typeof v === "string" && v && !pre ? v : NEW);
+      root.innerHTML = '<div class="note">' + esc(stored) + '</div>';
       fit(); return;
     }
-    var pre = parsePrefill(v);
+    store(NEW);
     var api = "";
     try { api = JFCustomWidget.getWidgetSetting("lookupUrl") || ""; } catch (e) {}
     api = api || (pre && pre.api) || "";
